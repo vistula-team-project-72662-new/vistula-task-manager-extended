@@ -6,6 +6,7 @@ A plain HTML, CSS, and JavaScript task manager with task categories, status upda
 
 - **Student ID:** 72662
 - **Deployed application:** [Task Manager on GitHub Pages](https://vistula-team-project-72662-new.github.io/vistula-task-manager-extended/)
+- **Statistics page:** [Task Statistics](https://vistula-team-project-72662-new.github.io/vistula-task-manager-extended/statistics.html)
 - **Repository:** [vistula-task-manager-extended](https://github.com/vistula-team-project-72662-new/vistula-task-manager-extended)
 
 ## Run locally
@@ -278,8 +279,11 @@ The deployed site is available at [https://vistula-team-project-72662-new.github
 ## Project files
 
 - `index.html` — task and category interface.
+- `statistics.html` — dynamically calculated task statistics from the Supabase REST API.
 - `style.css` — simple styles without animations.
 - `app.js` — plain JavaScript for local storage and Supabase REST operations.
 - `config.json` — project URL, publishable key, table names, and student ID.
 - `info.json` — public application information.
 - `database.sql` — SQL setup for a separate demonstration project.
+
+
