@@ -273,8 +273,7 @@ The deployed site is available at [https://vistula-team-project-72662-new.github
 
 ## Merged Pull Requests
 
-- [Merged Pull Request 1](to be added)
-- [Merged Pull Request 2](to be added)
+- [Merged Pull Request 1](https://github.com/vistula-team-project-72662-new/vistula-task-manager-extended/pull/4/changes)
 
 ## Project files
 
