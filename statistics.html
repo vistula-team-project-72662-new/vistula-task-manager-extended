@@ -50,7 +50,7 @@
       const response = await fetch(url, options);
       if (!response.ok) {
         const detail = (await response.text()).trim();
-        throw new Error(Request failed (${response.status})${detail ? : ${detail} : "."});
+        throw new Error(`Request failed (${response.status})${detail ? `: ${detail}` : "."}`);
       }
       return response.json();
     }
@@ -64,18 +64,19 @@
         const config = await readJson("config.json", { cache: "no-store" });
         const baseUrl = config.supabaseUrl.replace(/\/+$/, "");
         const apiKey = config.supabasePublishableKey;
-        if (!baseUrl  !apiKey) throw new Error("Add the demo project URL and publishable key to config.json.");
+        if (!baseUrl || !apiKey) throw new Error("Add the demo project URL and publishable key to config.json.");
 
         const headers = { apikey: apiKey };
-        const categoriesTable = encodeURIComponent(config.categoryTableName  "categories");
-        const tasksTable = encodeURIComponent(config.tableName  "tasks");
+        const categoriesTable = encodeURIComponent(config.categoryTableName || "categories");
+        const tasksTable = encodeURIComponent(config.tableName || "tasks");
         const [categories, tasks] = await Promise.all([
           readJson(`${baseUrl}/rest/v1/${categoriesTable}?select=*`, { headers }),
           readJson(`${baseUrl}/rest/v1/${tasksTable}?select=*,${categoriesTable}(name)`, { headers })
         ]);
 
-        if (!Array.isArray(categories)  !Array.isArray(tasks)) throw new Error("Supabase returned unexpected data.");
-const completed = tasks.filter(task => Boolean(task.completed)).length;
+        if (!Array.isArray(categories) || !Array.isArray(tasks)) throw new Error("Supabase returned unexpected data.");
+
+        const completed = tasks.filter(task => Boolean(task.completed)).length;
         const total = tasks.length;
         const incomplete = total - completed;
         const percentage = total ? (completed / total * 100).toFixed(1) : "0.0";
@@ -89,7 +90,7 @@ const completed = tasks.filter(task => Boolean(task.completed)).length;
         elements.total.textContent = String(total);
         elements.completed.textContent = String(completed);
         elements.incomplete.textContent = String(incomplete);
-        elements.percentage.textContent = ${percentage}%;
+        elements.percentage.textContent = `${percentage}%`;
         elements.categories.replaceChildren();
 
         for (const category of counts.values()) {
