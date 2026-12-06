@@ -14,7 +14,7 @@ body {
   background: #f3f5f7;
 }
 
-button, input, textarea { font: inherit; }
+button, input, textarea, select { font: inherit; }
 
 .page {
   width: min(100% - 32px, 760px);
@@ -55,7 +55,7 @@ h2 { margin-bottom: 18px; font-size: 20px; }
 
 form { display: grid; gap: 9px; }
 label { margin-top: 5px; font-size: 14px; font-weight: 700; }
-input, textarea {
+input, textarea, select {
   width: 100%;
   padding: 11px 12px;
   border: 1px solid #c9d1da;
@@ -64,7 +64,7 @@ input, textarea {
   background: #fff;
 }
 textarea { resize: vertical; }
-input:focus, textarea:focus, button:focus-visible, a:focus-visible {
+input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible {
   outline: 3px solid #b7d5f5;
   outline-offset: 2px;
 }
@@ -86,9 +86,27 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible {
 .button-danger { border-color: #e3c5c5; color: #9b3030; background: #fff; }
 .button-danger:hover:not(:disabled) { background: #fff5f5; }
 
+.category-panel { margin-top: 20px; }
+.category-form { gap: 9px; }
+.inline-form { display: flex; gap: 9px; }
+.inline-form input { flex: 1; min-width: 0; }
+.category-list-label { margin: 18px 0 8px; color: #596777; font-size: 13px; }
+.category-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.category-list li, .task-category {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 12px;
+  color: #354e68;
+  background: #e8f0f8;
+  font-size: 12px;
+}
+
 .tasks-section { margin-top: 32px; }
 .section-heading { display: flex; align-items: center; gap: 10px; }
 .section-heading h2 { margin-bottom: 0; }
+.filters { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 18px; }
+.filter-field { display: grid; min-width: 180px; flex: 1; gap: 7px; }
+.filter-field label { margin-top: 0; }
 .task-count {
   display: inline-flex;
   min-width: 24px;
@@ -116,6 +134,7 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible {
 }
 .task-content { min-width: 0; flex: 1; }
 .task-title { margin: 0; overflow-wrap: anywhere; font-size: 16px; font-weight: 700; }
+.task-category { margin-top: 8px; }
 .task-description { margin: 8px 0 0; overflow-wrap: anywhere; color: #596777; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
 .task-item.is-complete .task-title { color: #6b7785; text-decoration: line-through; }
 .task-actions { display: flex; gap: 8px; margin: 14px 0 0 30px; }
@@ -127,4 +146,5 @@ input:focus, textarea:focus, button:focus-visible, a:focus-visible {
   .page-header { align-items: flex-start; flex-direction: column; }
   .panel { padding: 18px; }
   .task-item { padding: 15px; }
+  .inline-form { align-items: stretch; flex-direction: column; }
 }
