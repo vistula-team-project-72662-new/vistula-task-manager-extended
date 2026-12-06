@@ -1,14 +1,24 @@
 "use strict";
 
 (() => {
-  const LOCAL_STORAGE_KEY = "vistula-task-manager.tasks.v1";
+  const TASKS_KEY = "vistula-task-manager.tasks.v2";
+  const LEGACY_TASKS_KEY = "vistula-task-manager.tasks.v1";
+  const CATEGORIES_KEY = "vistula-task-manager.categories.v1";
+  const DEFAULT_CATEGORIES = ["University", "Work", "Personal"];
   const elements = {
     form: document.getElementById("task-form"),
     title: document.getElementById("task-title"),
     description: document.getElementById("task-description"),
+    taskCategory: document.getElementById("task-category"),
     submit: document.getElementById("task-submit"),
     cancel: document.getElementById("task-cancel"),
     formHeading: document.getElementById("form-heading"),
+    categoryForm: document.getElementById("category-form"),
+    categoryName: document.getElementById("category-name"),
+    categorySubmit: document.getElementById("category-submit"),
+    categoryList: document.getElementById("category-list"),
+    categoryFilter: document.getElementById("category-filter"),
+    statusFilter: document.getElementById("status-filter"),
     list: document.getElementById("task-list"),
     count: document.getElementById("task-count"),
     status: document.getElementById("status-message"),
@@ -17,6 +27,7 @@
 
   const state = {
     tasks: [],
+    categories: [],
     config: null,
     mode: "local",
     editingId: null,
@@ -28,24 +39,49 @@
     elements.status.dataset.kind = kind;
   }
 
-  function escapeId(id) {
-    return encodeURIComponent(String(id));
+  function sameId(left, right) {
+    return String(left) === String(right);
+  }
+
+  function localTasks() {
+    try {
+      const saved = window.localStorage.getItem(TASKS_KEY) || window.localStorage.getItem(LEGACY_TASKS_KEY);
+      const tasks = saved ? JSON.parse(saved) : [];
+      return Array.isArray(tasks) ? tasks : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function localCategories() {
+    try {
+      const saved = window.localStorage.getItem(CATEGORIES_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      return [];
+    }
+
+    return DEFAULT_CATEGORIES.map((name, index) => ({ id: String(index + 1), name }));
+  }
+
+  function saveLocalTasks(tasks) {
+    window.localStorage.setItem(TASKS_KEY, JSON.stringify(tasks));
+    state.tasks = tasks;
+  }
+
+  function saveLocalCategories(categories) {
+    window.localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories));
+    state.categories = categories;
   }
 
   function hasRemoteConfig(config) {
-    if (!config || typeof config.supabaseUrl !== "string" || typeof config.supabasePublishableKey !== "string") {
-      return false;
-    }
-
-    const url = config.supabaseUrl.trim();
-    const key = config.supabasePublishableKey.trim();
+    if (!config || typeof config.supabaseUrl !== "string" || typeof config.supabasePublishableKey !== "string") return false;
     const table = typeof config.tableName === "string" ? config.tableName.trim() : "";
-
-    if (!url || !key || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(table)) return false;
+    if (!config.supabaseUrl.trim() || !config.supabasePublishableKey.trim() || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(table)) return false;
 
     try {
-      const parsedUrl = new URL(url);
-      return parsedUrl.protocol === "https:" || parsedUrl.protocol === "http:";
+      const url = new URL(config.supabaseUrl.trim());
+      return url.protocol === "https:" || url.protocol === "http:";
     } catch {
       return false;
     }
@@ -53,44 +89,27 @@
 
   async function readConfig() {
     const response = await fetch("config.json", { cache: "no-store" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`Could not load config.json (${response.status}).`);
     return response.json();
   }
 
-  function localTasks() {
-    try {
-      const value = window.localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (!value) return [];
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
+  function tableName(resource) {
+    return resource === "categories" ? (state.config.categoryTableName || "categories") : state.config.tableName;
   }
 
-  function saveLocalTasks(tasks) {
-    window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(tasks));
-    state.tasks = tasks;
-  }
-
-  function apiUrl(query = "") {
+  function apiUrl(resource, query = "") {
     const base = state.config.supabaseUrl.trim().replace(/\/+$/, "");
-    const table = encodeURIComponent(state.config.tableName.trim());
-    return `${base}/rest/v1/${table}${query}`;
+    return `${base}/rest/v1/${encodeURIComponent(tableName(resource))}${query}`;
   }
 
-  async function supabaseRequest(method, query = "", body) {
-    const headers = {
-      apikey: state.config.supabasePublishableKey.trim(),
-      Authorization: `Bearer ${state.config.supabasePublishableKey.trim()}`
-    };
-
+  async function supabaseRequest(resource, method, query = "", body) {
+    const headers = { apikey: state.config.supabasePublishableKey.trim() };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (method === "POST" || method === "PATCH") headers.Prefer = "return=representation";
 
     let response;
     try {
-      response = await fetch(apiUrl(query), {
+      response = await fetch(apiUrl(resource, query), {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body)
@@ -110,14 +129,30 @@
     return text ? JSON.parse(text) : null;
   }
 
-  async function fetchRemoteTasks() {
-    const records = await supabaseRequest("GET", "?select=*&order=id.asc");
-    if (!Array.isArray(records)) throw new Error("Supabase returned an unexpected task list.");
-    state.tasks = records;
+  function currentTaskQuery() {
+    const query = new URLSearchParams({ select: "*,categories(name)", order: "id.asc" });
+    if (elements.categoryFilter.value !== "all") query.set("category_id", `eq.${elements.categoryFilter.value}`);
+    if (elements.statusFilter.value === "complete") query.set("completed", "eq.true");
+    if (elements.statusFilter.value === "incomplete") query.set("completed", "eq.false");
+    return `?${query.toString()}`;
   }
 
-  function sameId(left, right) {
-    return String(left) === String(right);
+  async function fetchRemoteCategories() {
+    const categories = await supabaseRequest("categories", "GET", "?select=*&order=name.asc");
+    if (!Array.isArray(categories)) throw new Error("Supabase returned an unexpected category list.");
+    state.categories = categories;
+  }
+
+  async function fetchRemoteTasks() {
+    const tasks = await supabaseRequest("tasks", "GET", currentTaskQuery());
+    if (!Array.isArray(tasks)) throw new Error("Supabase returned an unexpected task list.");
+    state.tasks = tasks;
+  }
+
+  async function reloadRemoteTasks() {
+    await fetchRemoteTasks();
+    state.loadFailed = false;
+    render();
   }
 
   function makeButton(label, className, action, taskId) {
@@ -130,34 +165,105 @@
     return button;
   }
 
+  function categoryName(task) {
+    const embedded = task.categories;
+    if (embedded && !Array.isArray(embedded)) return embedded.name || "Unknown category";
+    if (Array.isArray(embedded) && embedded.length) return embedded[0].name || "Unknown category";
+    const category = state.categories.find(item => sameId(item.id, task.category_id));
+    return category ? category.name : "Uncategorized";
+  }
+
+  function renderCategories() {
+    const selectedTaskCategory = elements.taskCategory.value;
+    const selectedFilter = elements.categoryFilter.value;
+
+    elements.taskCategory.replaceChildren();
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = state.categories.length ? "Select a category" : "Create a category first";
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    elements.taskCategory.append(placeholder);
+
+    elements.categoryFilter.replaceChildren();
+    const allCategories = document.createElement("option");
+    allCategories.value = "all";
+    allCategories.textContent = "All categories";
+    elements.categoryFilter.append(allCategories);
+
+    elements.categoryList.replaceChildren();
+    for (const category of state.categories) {
+      const taskOption = document.createElement("option");
+      taskOption.value = String(category.id);
+      taskOption.textContent = category.name;
+      elements.taskCategory.append(taskOption);
+
+      const filterOption = document.createElement("option");
+      filterOption.value = String(category.id);
+      filterOption.textContent = category.name;
+      elements.categoryFilter.append(filterOption);
+
+      const listItem = document.createElement("li");
+      listItem.textContent = category.name;
+      elements.categoryList.append(listItem);
+    }
+
+    if (state.categories.some(category => sameId(category.id, selectedTaskCategory))) {
+      elements.taskCategory.value = selectedTaskCategory;
+    } else if (state.categories.length && state.editingId === null) {
+      elements.taskCategory.value = String(state.categories[0].id);
+    }
+    elements.taskCategory.disabled = state.categories.length === 0;
+    elements.submit.disabled = state.categories.length === 0;
+
+    if (state.categories.some(category => sameId(category.id, selectedFilter))) {
+      elements.categoryFilter.value = selectedFilter;
+    } else {
+      elements.categoryFilter.value = "all";
+    }
+  }
+
+  function visibleTasks() {
+    let tasks = state.tasks;
+    if (state.mode === "local") {
+      if (elements.categoryFilter.value !== "all") {
+        tasks = tasks.filter(task => sameId(task.category_id, elements.categoryFilter.value));
+      }
+      if (elements.statusFilter.value === "complete") tasks = tasks.filter(task => Boolean(task.completed));
+      if (elements.statusFilter.value === "incomplete") tasks = tasks.filter(task => !task.completed);
+    }
+    return tasks;
+  }
+
   function render() {
+    renderCategories();
     elements.list.replaceChildren();
-    elements.count.textContent = String(state.tasks.length);
+    const tasks = visibleTasks();
+    elements.count.textContent = String(tasks.length);
 
     if (state.loadFailed) {
       const error = document.createElement("p");
       error.className = "empty-state";
-      error.textContent = "Tasks could not be loaded. Fix the connection and refresh the page.";
+      error.textContent = "Data could not be loaded. Check the Supabase project and refresh the page.";
       elements.list.append(error);
       return;
     }
 
-    if (state.tasks.length === 0) {
+    if (!tasks.length) {
       const empty = document.createElement("p");
       empty.className = "empty-state";
-      empty.textContent = "No tasks yet. Add your first task above.";
+      empty.textContent = state.tasks.length ? "No tasks match these filters." : "No tasks yet. Add your first task above.";
       elements.list.append(empty);
       return;
     }
 
-    for (const task of state.tasks) {
+    for (const task of tasks) {
       const item = document.createElement("article");
       item.className = `task-item${task.completed ? " is-complete" : ""}`;
       item.dataset.id = String(task.id);
 
       const topLine = document.createElement("div");
       topLine.className = "task-topline";
-
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.className = "task-check";
@@ -171,7 +277,10 @@
       const title = document.createElement("h3");
       title.className = "task-title";
       title.textContent = task.title || "Untitled task";
-      content.append(title);
+      const category = document.createElement("span");
+      category.className = "task-category";
+      category.textContent = categoryName(task);
+      content.append(title, category);
 
       if (task.description) {
         const description = document.createElement("p");
@@ -181,14 +290,12 @@
       }
 
       topLine.append(checkbox, content);
-
       const actions = document.createElement("div");
       actions.className = "task-actions";
       actions.append(
         makeButton("Edit", "button-secondary", "edit", task.id),
         makeButton("Delete", "button-danger", "delete", task.id)
       );
-
       item.append(topLine, actions);
       elements.list.append(item);
     }
@@ -200,85 +307,99 @@
     elements.formHeading.textContent = "New task";
     elements.submit.textContent = "Add task";
     elements.cancel.hidden = true;
+    renderCategories();
   }
 
   function startEditing(task) {
     state.editingId = task.id;
     elements.title.value = task.title || "";
     elements.description.value = task.description || "";
+    elements.taskCategory.value = String(task.category_id);
     elements.formHeading.textContent = "Edit task";
     elements.submit.textContent = "Save changes";
     elements.cancel.hidden = false;
     elements.title.focus();
   }
 
-  async function reloadRemoteTasks() {
-    await fetchRemoteTasks();
-    state.loadFailed = false;
-    render();
-  }
-
   async function submitTask(event) {
     event.preventDefault();
     const title = elements.title.value.trim();
     const description = elements.description.value.trim();
-    if (!title) {
-      elements.title.focus();
-      return;
-    }
+    const categoryId = elements.taskCategory.value;
+    if (!title || !categoryId) return;
 
     const editingId = state.editingId;
-    const values = { title, description };
+    const values = { title, description, category_id: categoryId };
     elements.submit.disabled = true;
     elements.cancel.disabled = true;
-
     try {
       if (state.mode === "remote") {
         if (editingId === null) {
-          await supabaseRequest("POST", "", { ...values, completed: false });
+          await supabaseRequest("tasks", "POST", "", { ...values, completed: false });
           await reloadRemoteTasks();
           setStatus("Task added.", "success");
         } else {
-          await supabaseRequest("PATCH", `?id=eq.${escapeId(editingId)}`, values);
+          await supabaseRequest("tasks", "PATCH", `?id=eq.${encodeURIComponent(editingId)}`, values);
           await reloadRemoteTasks();
-          setStatus("Changes saved.", "success");
+          setStatus("Task and category updated.", "success");
         }
       } else if (editingId === null) {
-        const nextTask = { id: String(Date.now()), ...values, completed: false };
-        saveLocalTasks([...state.tasks, nextTask]);
+        saveLocalTasks([...state.tasks, { id: String(Date.now()), ...values, completed: false }]);
         render();
         setStatus("Task added to your local list.", "success");
       } else {
-        const nextTasks = state.tasks.map(task => sameId(task.id, editingId) ? { ...task, ...values } : task);
-        saveLocalTasks(nextTasks);
+        saveLocalTasks(state.tasks.map(task => sameId(task.id, editingId) ? { ...task, ...values } : task));
         render();
-        setStatus("Changes saved locally.", "success");
+        setStatus("Task and category updated locally.", "success");
       }
-
       resetForm();
     } catch (error) {
       setStatus(error.message || "Could not save the task.", "error");
     } finally {
-      elements.submit.disabled = false;
+      elements.submit.disabled = state.categories.length === 0;
       elements.cancel.disabled = false;
+    }
+  }
+
+  async function addCategory(event) {
+    event.preventDefault();
+    const name = elements.categoryName.value.trim();
+    if (!name) return;
+    elements.categorySubmit.disabled = true;
+    try {
+      let newCategory;
+      if (state.mode === "remote") {
+        const response = await supabaseRequest("categories", "POST", "", { name });
+        newCategory = Array.isArray(response) ? response[0] : response;
+        await fetchRemoteCategories();
+      } else {
+        newCategory = { id: String(Date.now()), name };
+        saveLocalCategories([...state.categories, newCategory]);
+      }
+      elements.categoryForm.reset();
+      render();
+      if (newCategory) elements.taskCategory.value = String(newCategory.id);
+      setStatus("Category added.", "success");
+    } catch (error) {
+      setStatus(error.message || "Could not add the category.", "error");
+    } finally {
+      elements.categorySubmit.disabled = false;
     }
   }
 
   async function toggleTask(taskId, checkbox) {
     const task = state.tasks.find(item => sameId(item.id, taskId));
     if (!task) return;
-
     checkbox.disabled = true;
     const completed = checkbox.checked;
     try {
       if (state.mode === "remote") {
-        await supabaseRequest("PATCH", `?id=eq.${escapeId(taskId)}`, { completed });
-        state.tasks = state.tasks.map(item => sameId(item.id, taskId) ? { ...item, completed } : item);
+        await supabaseRequest("tasks", "PATCH", `?id=eq.${encodeURIComponent(taskId)}`, { completed });
+        await reloadRemoteTasks();
       } else {
-        const nextTasks = state.tasks.map(item => sameId(item.id, taskId) ? { ...item, completed } : item);
-        saveLocalTasks(nextTasks);
+        saveLocalTasks(state.tasks.map(item => sameId(item.id, taskId) ? { ...item, completed } : item));
+        render();
       }
-      render();
       setStatus(completed ? "Task marked as complete." : "Task marked as incomplete.", "success");
     } catch (error) {
       checkbox.checked = Boolean(task.completed);
@@ -290,17 +411,15 @@
   async function deleteTask(taskId) {
     const task = state.tasks.find(item => sameId(item.id, taskId));
     if (!task) return;
-
     try {
       if (state.mode === "remote") {
-        await supabaseRequest("DELETE", `?id=eq.${escapeId(taskId)}`);
-        state.tasks = state.tasks.filter(item => !sameId(item.id, taskId));
+        await supabaseRequest("tasks", "DELETE", `?id=eq.${encodeURIComponent(taskId)}`);
+        await reloadRemoteTasks();
       } else {
         saveLocalTasks(state.tasks.filter(item => !sameId(item.id, taskId)));
+        render();
       }
-
       if (sameId(state.editingId, taskId)) resetForm();
-      render();
       setStatus("Task deleted.", "success");
     } catch (error) {
       setStatus(error.message || "Could not delete the task.", "error");
@@ -309,6 +428,31 @@
 
   elements.form.addEventListener("submit", submitTask);
   elements.cancel.addEventListener("click", resetForm);
+  elements.categoryForm.addEventListener("submit", addCategory);
+
+  elements.categoryFilter.addEventListener("change", async () => {
+    if (state.mode === "remote") {
+      try {
+        await reloadRemoteTasks();
+      } catch (error) {
+        setStatus(error.message || "Could not filter tasks.", "error");
+      }
+    } else {
+      render();
+    }
+  });
+
+  elements.statusFilter.addEventListener("change", async () => {
+    if (state.mode === "remote") {
+      try {
+        await reloadRemoteTasks();
+      } catch (error) {
+        setStatus(error.message || "Could not filter tasks.", "error");
+      }
+    } else {
+      render();
+    }
+  });
 
   elements.list.addEventListener("click", event => {
     const button = event.target.closest("button[data-action]");
@@ -320,47 +464,50 @@
   });
 
   elements.list.addEventListener("change", event => {
-    if (event.target.matches('input[data-action="toggle"]')) {
-      toggleTask(event.target.dataset.id, event.target);
-    }
+    if (event.target.matches('input[data-action="toggle"]')) toggleTask(event.target.dataset.id, event.target);
   });
 
   async function start() {
     let config;
     try {
       config = await readConfig();
-    } catch {
+    } catch (error) {
       config = {};
-      setStatus("Could not read config.json. Start the app with a local web server.", "error");
+      setStatus(error.message || "Could not read config.json. Start the app with a local web server.", "error");
     }
 
     state.config = config;
-    if (config.studentId && config.studentId !== "STUDENT_ID") {
-      elements.studentId.textContent = config.studentId;
-    }
+    if (config.studentId && config.studentId !== "STUDENT_ID") elements.studentId.textContent = config.studentId;
 
     if (hasRemoteConfig(config)) {
       state.mode = "remote";
-      setStatus("Loading tasks from Supabase…");
+      setStatus("Loading categories and tasks from Supabase…");
       try {
-        await reloadRemoteTasks();
-        setStatus("Tasks loaded from Supabase.");
+        await Promise.all([fetchRemoteCategories(), fetchRemoteTasks()]);
+        render();
+        setStatus("Categories and tasks loaded from Supabase.");
       } catch (error) {
         state.loadFailed = true;
         render();
-        setStatus(error.message || "Could not load tasks from Supabase.", "error");
+        setStatus(error.message || "Could not load Supabase data.", "error");
       }
       return;
     }
 
     state.mode = "local";
+    state.categories = localCategories();
     state.tasks = localTasks();
-    render();
-    if (config.supabaseUrl || config.supabasePublishableKey) {
-      setStatus("Add your project URL and public API key to config.json to connect. Local mode is active.");
-    } else {
-      setStatus("Local mode: tasks are saved in this browser. Supabase is not connected yet.");
+    if (state.categories.length) {
+      let changed = false;
+      state.tasks = state.tasks.map(task => {
+        if (task.category_id) return task;
+        changed = true;
+        return { ...task, category_id: state.categories[0].id };
+      });
+      if (changed) saveLocalTasks(state.tasks);
     }
+    render();
+    setStatus("Local mode: data is saved in this browser. Configure the new demo Supabase project to use the REST API.");
   }
 
   start();

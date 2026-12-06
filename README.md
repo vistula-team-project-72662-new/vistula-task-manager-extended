@@ -1,6 +1,6 @@
 # Task Manager
 
-A simple task list built with HTML, CSS, and JavaScript. Create, edit, complete, and delete tasks.
+A plain HTML, CSS, and JavaScript task manager. It supports categories, task editing, completion status, and category and status filters.
 
 ## Run locally
 
@@ -10,43 +10,54 @@ Open PowerShell in the project folder and run:
 py -m http.server 8000
 ```
 
-Then open [http://localhost:8000](http://localhost:8000). Stop the server with `Ctrl+C`.
+Open [http://localhost:8000](http://localhost:8000). Stop the server with `Ctrl+C`.
 
-While `supabaseUrl` and `supabasePublishableKey` in `config.json` are empty, the app works locally and stores tasks in the browser's `localStorage`. A local web server is required to load `config.json`; opening `index.html` directly with `file://` is not supported.
+The app loads `config.json` over HTTP. Opening `index.html` directly with `file://` is not supported. If Supabase is not configured, the app uses browser `localStorage` and starts with University, Work, and Personal categories.
 
-## Connect Supabase
+## Supabase demo database
 
-The app sends requests directly to the Supabase REST API. No separate backend is needed. It will not connect until you fill in the two fields in `config.json`:
+Use a **new Supabase project** for this version. Do not run the SQL below in the project used for the previous assignment. The new project keeps the `tasks` table and data from that assignment unchanged.
 
-```json
-{
-  "supabaseUrl": "https://YOUR_PROJECT_ID.supabase.co",
-  "supabasePublishableKey": "YOUR_PUBLIC_PUBLISHABLE_KEY",
-  "tableName": "tasks",
-  "studentId": "YOUR_VISTULA_STUDENT_ID"
-}
-```
+1. Create a separate demonstration project in Supabase.
+2. Open that project's SQL Editor and run [`supabase-demo.sql`](supabase-demo.sql).
+3. In `config.json`, set `supabaseUrl` and `supabasePublishableKey` to the new project's values. Keep `tableName` as `tasks` and `categoryTableName` as `categories`.
+4. Reload the local app or the deployed GitHub Pages site.
+
+The SQL creates `categories` and `tasks`, seeds the University, Work, and Personal categories, sets the foreign key, enables RLS, and grants the anonymous role access required by the demo. These policies allow public reads and writes, so use only a separate demo project and non-sensitive test data. A publishable key is intended for frontend use. Never put a secret key, service role key, or database password in `config.json`.
+
+## Data model and REST API
+
+Each task has a required category. `tasks.category_id` references `categories.id`; a category can have multiple tasks. The application loads actual IDs from the API and uses those IDs for task creation, updates, and filters.
+
+- Categories: `GET /categories?select=*` and `POST /categories`.
+- Tasks with category names: `GET /tasks?select=*,categories(name)`.
+- Category filter: `GET /tasks?select=*,categories(name)&category_id=eq.ID`.
+- Completion filter: `GET /tasks?select=*,categories(name)&completed=eq.false` (or `eq.true`).
+- Task and category update: `PATCH /tasks?id=eq.ID` with `title`, `description`, `completed`, and/or `category_id`.
+
+The category and completion filters can be combined. Replace `ID` with a category or task ID returned by the database.
+
+## Application information
+
+[`info.json`](info.json) exposes the student ID, application name, and version as a static JSON resource.
 
 ## GitHub Pages
 
-1. Create a public `vistula-task-manager` repository using your course GitHub account, named `vistula-team-project-STUDENT_ID`.
-2. Replace `STUDENT_ID` with your student ID in `config.json`; it will also appear on the page.
-3. Upload the project files to the root of the `main` branch.
-4. In the repository settings, open **Pages** and publish from the `main` branch and `/(root)` folder.
-5. After publishing, the site will be available at `https://USERNAME.github.io/vistula-task-manager/`.
-
-Add your public Supabase URL and key before checking the remote database. `config.json` is published with the site, so it must contain only a public key.
+Publish the repository root from the `main` branch in the repository's **Pages** settings. The site URL format is `https://vistula-team-project-72662-new.github.io/vistula-task-manager-extended/`.
 
 ## Partner contribution
 
-The “Contributor page” link points to `contribution.html`. Per the assignment, another student must add `contribution.html` and `contribution.json` through a Pull Request; get those files from their PR.
+The contributor page loads the ID from `contribution.json`. The contribution files must also be submitted to a partner's repository through a Pull Request, and a partner contribution must be reviewed and merged into this repository.
 
-PR 1: https://github.com/vistula-team-project-72662-new/vistula-task-manager/pull/1 ;
-PR 2: https://github.com/vistula-team-project-72662-new/vistula-task-manager/pull/2 
+- [Pull Request 1](to be added)
+- [Pull Request 2](to be added)
 
 ## Project files
 
-- `index.html` — the application page.
+- `index.html` — task and category interface.
 - `style.css` — simple styles without animations.
-- `app.js` — local storage and REST API operations.
-- `config.json` — REST API settings and student ID.
+- `app.js` — plain JavaScript for local storage and Supabase REST operations.
+- `config.json` — project URL, publishable key, table names, and student ID.
+- `info.json` — public application information.
+- `supabase-demo.sql` — SQL setup for a separate demonstration project.
+- `contribution.html` and `contribution.json` — contributor page and static contributor ID.
