@@ -1,6 +1,12 @@
 # Task Manager
 
-A plain HTML, CSS, and JavaScript task manager. It supports categories, task editing, completion status, and category and status filters.
+A plain HTML, CSS, and JavaScript task manager with task categories, status updates, and category and completion filters.
+
+## Student and application
+
+- **Student ID:** 72662
+- **Deployed application:** [Task Manager on GitHub Pages](https://vistula-team-project-72662-new.github.io/vistula-task-manager-extended/)
+- **Repository:** [vistula-task-manager-extended](https://github.com/vistula-team-project-72662-new/vistula-task-manager-extended)
 
 ## Run locally
 
@@ -14,28 +20,247 @@ Open [http://localhost:8000](http://localhost:8000). Stop the server with `Ctrl+
 
 The app loads `config.json` over HTTP. Opening `index.html` directly with `file://` is not supported. If Supabase is not configured, the app uses browser `localStorage` and starts with University, Work, and Personal categories.
 
-## Supabase demo database
+## Database structure
 
-Use a **new Supabase project** for this version. Do not run the SQL below in the project used for the previous assignment. The new project keeps the `tasks` table and data from that assignment unchanged.
+The database has two tables. The SQL setup is in [`database.sql`](database.sql).
 
-1. Create a separate demonstration project in Supabase.
-2. Open that project's SQL Editor and run [`supabase-demo.sql`](supabase-demo.sql).
-3. In `config.json`, set `supabaseUrl` and `supabasePublishableKey` to the new project's values. Keep `tableName` as `tasks` and `categoryTableName` as `categories`.
-4. Reload the local app or the deployed GitHub Pages site.
+### `categories`
 
-The SQL creates `categories` and `tasks`, seeds the University, Work, and Personal categories, sets the foreign key, enables RLS, and grants the anonymous role access required by the demo. These policies allow public reads and writes, so use only a separate demo project and non-sensitive test data. A publishable key is intended for frontend use. Never put a secret key, service role key, or database password in `config.json`.
+| Column | Type | Description |
+| --- | --- | --- |
+| `id` | `BIGINT` | Automatically generated primary key |
+| `name` | `TEXT` | Required category name |
 
-## Data model and REST API
+### `tasks`
 
-Each task has a required category. `tasks.category_id` references `categories.id`; a category can have multiple tasks. The application loads actual IDs from the API and uses those IDs for task creation, updates, and filters.
+| Column | Type | Description |
+| --- | --- | --- |
+| `id` | `BIGINT` | Automatically generated primary key |
+| `title` | `TEXT` | Required task title |
+| `description` | `TEXT` | Optional task description |
+| `completed` | `BOOLEAN` | Completion state; defaults to `false` |
+| `category_id` | `BIGINT` | Required foreign key referencing `categories.id` |
 
-- Categories: `GET /categories?select=*` and `POST /categories`.
-- Tasks with category names: `GET /tasks?select=*,categories(name)`.
-- Category filter: `GET /tasks?select=*,categories(name)&category_id=eq.ID`.
-- Completion filter: `GET /tasks?select=*,categories(name)&completed=eq.false` (or `eq.true`).
-- Task and category update: `PATCH /tasks?id=eq.ID` with `title`, `description`, `completed`, and/or `category_id`.
+Each category can have many tasks. Each task belongs to exactly one category through the required `tasks.category_id` foreign key. The foreign key uses `ON DELETE RESTRICT`, so a category with tasks cannot be deleted while those tasks remain.
 
-The category and completion filters can be combined. Replace `ID` with a category or task ID returned by the database.
+Use a separate Supabase demonstration project for these tables. Do not run `database.sql` in the project used for the previous assignment. The SQL enables Row Level Security and grants the anonymous role the access needed by this public demo. Its policies permit public reads and writes, so store only non-sensitive test data. Use a publishable key in the frontend; never publish a secret key, service role key, or database password.
+
+## Supabase REST API examples
+
+Set the URL and publishable key for the separate demo project. Replace the sample IDs with IDs returned by the database. The seed data in `database.sql` creates the initial categories.
+
+```bash
+SUPABASE_URL="https://YOUR_PROJECT_ID.supabase.co"
+SUPABASE_PUBLISHABLE_KEY="YOUR_PUBLISHABLE_KEY"
+CATEGORY_ID="1" # Replace with an existing category ID.
+TASK_ID="1" # Replace with an existing task ID.
+```
+
+Get all categories:
+
+```bash
+curl --get "${SUPABASE_URL}/rest/v1/categories" \
+  -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+  --data-urlencode "select=*"
+
+[{"id":1,"name":"University"},
+ {"id":2,"name":"Work"},
+ {"id":3,"name":"Personal"},
+ {"id":5,"name":"Project_123"}]
+```
+
+Create a category:
+
+```bash
+curl -X POST "${SUPABASE_URL}/rest/v1/categories" \
+  -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+  -H "Content-Type: application/json" \
+  -H "Prefer: return=representation" \
+  -d '{"name":"Research"}'
+
+[{
+  "id": 6,
+  "name": "Research"
+}]
+```
+
+Get tasks with their category names:
+
+```bash
+curl --get "${SUPABASE_URL}/rest/v1/tasks" \
+  -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+  --data-urlencode "select=*,categories(name)"
+
+[{
+        "id": 1,
+        "title": "Practice python",
+        "description": "123",
+        "completed": false,
+        "category_id": 3,
+        "categories": {
+            "name": "Personal"
+        }
+    },
+    {
+        "id": 3,
+        "title": "21q3123",
+        "description": "qweqwe",
+        "completed": false,
+        "category_id": 1,
+        "categories": {
+            "name": "University"
+        }
+    },
+    {
+        "id": 4,
+        "title": "Go to work",
+        "description": "test",
+        "completed": false,
+        "category_id": 2,
+        "categories": {
+            "name": "Work"
+        }
+    },
+    {
+        "id": 2,
+        "title": "new task_changed",
+        "description": "123",
+        "completed": false,
+        "category_id": 5,
+        "categories": {
+            "name": "Project_123"
+        }
+    }
+]
+```
+
+Get tasks for one category:
+
+```bash
+curl --get "${SUPABASE_URL}/rest/v1/tasks" \
+  -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+  --data-urlencode "select=*,categories(name)" \
+  --data-urlencode "category_id=eq.${CATEGORY_ID}"
+
+[{
+    "id": 4,
+    "title": "Go to work",
+    "description": "test",
+    "completed": false,
+    "category_id": 2,
+    "categories": {
+        "name": "Work"
+    }
+}]
+```
+
+Get incomplete tasks:
+
+```bash
+curl --get "${SUPABASE_URL}/rest/v1/tasks" \
+  -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+  --data-urlencode "select=*,categories(name)" \
+  --data-urlencode "completed=eq.false"
+
+[{
+        "id": 1,
+        "title": "Practice python",
+        "description": "123",
+        "completed": false,
+        "category_id": 3,
+        "categories": {
+            "name": "Personal"
+        }
+    },
+    {
+        "id": 3,
+        "title": "21q3123",
+        "description": "qweqwe",
+        "completed": false,
+        "category_id": 1,
+        "categories": {
+            "name": "University"
+        }
+    },
+    {
+        "id": 4,
+        "title": "Go to work",
+        "description": "test",
+        "completed": false,
+        "category_id": 2,
+        "categories": {
+            "name": "Work"
+        }
+    },
+    {
+        "id": 2,
+        "title": "new task_changed",
+        "description": "123",
+        "completed": false,
+        "category_id": 5,
+        "categories": {
+            "name": "Project_123"
+        }
+    }
+]
+```
+
+Combine the category and completion filters:
+
+```bash
+curl --get "${SUPABASE_URL}/rest/v1/tasks" \
+  -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+  --data-urlencode "select=*,categories(name)" \
+  --data-urlencode "category_id=eq.${CATEGORY_ID}" \
+  --data-urlencode "completed=eq.false"
+
+[{
+    "id": 1,
+    "title": "Practice python",
+    "description": "123",
+    "completed": false,
+    "category_id": 3,
+    "categories": {
+        "name": "Personal"
+    }
+}]
+```
+
+Create a task in an existing category:
+
+```bash
+curl -X POST "${SUPABASE_URL}/rest/v1/tasks" \
+  -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+  -H "Content-Type: application/json" \
+  -H "Prefer: return=representation" \
+  -d '{"title":"Review notes","description":"Prepare for class","completed":false,"category_id":'"${CATEGORY_ID}"'}'
+
+[{
+    "id": 6,
+    "title": "Review notes",
+    "description": "Prepare for class",
+    "completed": false,
+    "category_id": 5
+}]
+```
+
+Update a task, including its category:
+
+```bash
+curl -X PATCH "${SUPABASE_URL}/rest/v1/tasks?id=eq.${TASK_ID}" \
+  -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+  -H "Content-Type: application/json" \
+  -H "Prefer: return=representation" \
+  -d '{"title":"Review updated notes","category_id":'"${CATEGORY_ID}"'}'
+
+[{
+    "id": 3,
+    "title": "Review updated notes",
+    "description": "qweqwe",
+    "completed": false,
+    "category_id": 1
+}]
+```
 
 ## Application information
 
@@ -43,14 +268,12 @@ The category and completion filters can be combined. Replace `ID` with a categor
 
 ## GitHub Pages
 
-Publish the repository root from the `main` branch in the repository's **Pages** settings. The site URL format is `https://vistula-team-project-72662-new.github.io/vistula-task-manager-extended/`.
+The deployed site is available at [https://vistula-team-project-72662-new.github.io/vistula-task-manager-extended/](https://vistula-team-project-72662-new.github.io/vistula-task-manager-extended/). GitHub Pages publishes the repository root from the `main` branch.
 
-## Partner contribution
+## Merged Pull Requests
 
-The contributor page loads the ID from `contribution.json`. The contribution files must also be submitted to a partner's repository through a Pull Request, and a partner contribution must be reviewed and merged into this repository.
-
-- [Pull Request 1](to be added)
-- [Pull Request 2](to be added)
+- [Merged Pull Request 1](to be added)
+- [Merged Pull Request 2](to be added)
 
 ## Project files
 
@@ -59,5 +282,4 @@ The contributor page loads the ID from `contribution.json`. The contribution fil
 - `app.js` — plain JavaScript for local storage and Supabase REST operations.
 - `config.json` — project URL, publishable key, table names, and student ID.
 - `info.json` — public application information.
-- `supabase-demo.sql` — SQL setup for a separate demonstration project.
-- `contribution.html` and `contribution.json` — contributor page and static contributor ID.
+- `database.sql` — SQL setup for a separate demonstration project.
