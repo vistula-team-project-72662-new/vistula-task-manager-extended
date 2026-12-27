@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Task Manager API</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="api-console.js"></script>
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">Task Manager</p>
+        <h1>API console</h1>
+        <a class="text-link" href="index.html">Back to Task Manager</a>
+      </div>
+    </header>
+    <section class="panel" aria-labelledby="request-heading">
+      <h2 id="request-heading">Send a request</h2>
+      <p>Requests use the connected Supabase project and can change its data.</p>
+      <form id="api-form">
+        <label for="example">Example</label>
+        <select id="example">
+          <option value="listTasks">List tasks</option>
+          <option value="listCategories">List categories</option>
+          <option value="getTask">Get task</option>
+          <option value="getCategory">Get category</option>
+          <option value="createTask">Create task</option>
+          <option value="createCategory">Create category</option>
+          <option value="updateTask">Update task</option>
+          <option value="updateCategory">Update category</option>
+          <option value="deleteTask">Delete task</option>
+          <option value="deleteCategory">Delete category</option>
+        </select>
+        <label for="method">Method</label>
+        <select id="method"><option>GET</option><option>POST</option><option>PATCH</option><option>DELETE</option></select>
+        <label for="path">Path relative to API</label>
+        <input id="path" value="tasks" required>
+        <label for="body">JSON body</label>
+        <textarea id="body" rows="6" placeholder="Required for POST and PATCH"></textarea>
+        <div class="form-actions"><button id="send" class="button button-primary" disabled>Send request</button></div>
+      </form>
+      <p id="api-status" class="status-message" role="status" aria-live="polite">Starting API worker…</p>
+      <pre id="response" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre>
+    </section>
+  </main>
+</body>
+</html>
