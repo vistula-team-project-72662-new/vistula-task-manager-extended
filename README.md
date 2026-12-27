@@ -1,6 +1,7 @@
 # Task Manager
 
 See [Task Manager API](API.md) for the browser CRUD console, routes, and integration examples.
+See [Integration guide](INTEGRATION.md) for connecting another application.
 
 A plain HTML, CSS, and JavaScript task manager with task categories, status updates, and category and completion filters.
 
